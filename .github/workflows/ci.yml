@@ -14,26 +14,46 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  quality:
+    name: Workflow and change checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check changed lines and ignored files
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 .github/scripts/check_changes.py
+      - name: Lint GitHub Actions workflows
+        run: |
+          GOBIN="$RUNNER_TEMP" go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.9
+          "$RUNNER_TEMP/actionlint" -color
+
   host-tests:
-    name: C++ tests (${{ matrix.cxx }})
+    name: C++ tests (${{ matrix.cxx }}, ${{ matrix.build_type }})
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
         cxx: [g++, clang++]
+        build_type: [Debug, Release]
     env:
       CXX: ${{ matrix.cxx }}
+      BUILD_TYPE: ${{ matrix.build_type }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
       - name: Configure tests
-        run: cmake -S app/src/test/cpp -B build/host -DCMAKE_BUILD_TYPE=Debug
+        run: cmake -S app/src/test/cpp -B build/host -DCMAKE_BUILD_TYPE="$BUILD_TYPE"
       - name: Build tests
         run: cmake --build build/host --parallel 2
       - name: Run tests
-        run: ctest --test-dir build/host --output-on-failure --no-tests=error
+        run: ctest --test-dir build/host --output-on-failure --no-tests=error --timeout 60
 
   android-tests-build:
     name: Cross-compile tests (arm64-v8a, API 23)
