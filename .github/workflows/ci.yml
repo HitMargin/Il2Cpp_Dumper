@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host-tests:
+    name: C++ tests (${{ matrix.cxx }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        cxx: [g++, clang++]
+    env:
+      CXX: ${{ matrix.cxx }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Configure tests
+        run: cmake -S app/src/test/cpp -B build/host -DCMAKE_BUILD_TYPE=Debug
+      - name: Build tests
+        run: cmake --build build/host --parallel 2
+      - name: Run tests
+        run: ctest --test-dir build/host --output-on-failure --no-tests=error
+
+  android-tests-build:
+    name: Cross-compile tests (arm64-v8a, API 23)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      NDK_VERSION: '29.0.14206865'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Configure tests with Android NDK
+        run: |
+          toolchain="$ANDROID_HOME/ndk/$NDK_VERSION/build/cmake/android.toolchain.cmake"
+          if [[ ! -f "$toolchain" ]]; then
+            sdkmanager --install "ndk;$NDK_VERSION"
+          fi
+          cmake -S app/src/test/cpp -B build/android \
+            -DCMAKE_TOOLCHAIN_FILE="$toolchain" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-23 \
+            -DCMAKE_BUILD_TYPE=Debug
+      - name: Compile and link Android tests
+        run: cmake --build build/android --parallel 2
