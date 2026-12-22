@@ -1,1 +1,21 @@
-/build
+# Gradle, Android Studio and local device settings
+/build/
+.gradle/
+.idea/
+*.iml
+local.properties
+*.jks
+*.keystore
+
+# Generated Android and NDK outputs
+.cxx/
+.externalNativeBuild/
+/app/src/main/obj/
+/app/src/main/libs/
+*.apk
+*.aab
+
+# Local runtime bundles, archives and editor backups
+/app/libs/NativeLibraries/
+/app/src/main/*.zip
+*.bak
