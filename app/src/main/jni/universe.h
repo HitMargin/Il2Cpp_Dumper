@@ -1,3 +1,4 @@
+#pragma once
 
 #include "BNM/include/BNM/BasicMonoStructures.hpp"
 #include "BNM/include/BNM/Il2CppHeaders.hpp"
@@ -24,6 +25,3 @@
 #include "BNM/include/BNM/Utils.hpp"
 #include "BNM/include/BNM/Defaults.hpp"
 #include "BNM/UserSettings/Il2CppMethodNames.hpp"
-
-void start();
-uintptr_t RVA_to_FileOffset(uintptr_t rva);
