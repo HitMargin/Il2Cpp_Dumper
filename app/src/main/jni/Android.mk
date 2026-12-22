@@ -40,6 +40,8 @@ LOCAL_SRC_FILES := BNM/src/Class.cpp \
     BNM/src/PropertyBase.cpp \
     BNM/src/UnityStructures.cpp \
     BNM/src/Utils.cpp \
+    config/DllList.cpp \
+    io/OutputDirectory.cpp \
     Main.cpp
 
 # 指定C++标准

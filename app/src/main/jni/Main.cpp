@@ -1,6 +1,8 @@
 #include <jni.h>
 #include "universe.h"
-#include <sys/mman.h>
+#include "config/DllList.h"
+#include "io/OutputDirectory.h"
+#include <cerrno>
 #include <fstream>
 #include <string>
 #include <dlfcn.h>
@@ -13,7 +15,6 @@
 #include <algorithm>
 #include "il2cpp-tabledefs.h"
 #include <android/log.h>
-#include <sys/stat.h>
 
 using namespace std;
 using namespace BNM;
@@ -495,70 +496,8 @@ void DumpClassToFile(BNM::Class cls, std::ofstream &outFile, uintptr_t libBase, 
     outFile << std::endl;
 }
 
-// 获取当前进程包名（/proc/self/cmdline）
-static std::string GetPackageName() {
-    char buf[256]{0};
-    FILE *f = fopen("/proc/self/cmdline", "r");
-    if (f) {
-        fread(buf, 1, sizeof(buf) - 1, f);
-        fclose(f);
-    }
-    return std::string(buf);
-}
-
-// 确保目录存在
-static bool EnsureDirExists(const std::string &dir) {
-    struct stat st {};
-    if (stat(dir.c_str(), &st) != 0) {
-        int ret = mkdir(dir.c_str(), 0777);
-        if (ret != 0 && errno != EEXIST) {
-            __android_log_print(ANDROID_LOG_ERROR, "DUMP", "创建目录失败: %s (%d)", dir.c_str(), errno);
-            return false;
-        }
-    }
-    return true;
-}
-
-// 读取 DLL 列表
-std::vector<std::string> ReadDllList(const std::string& path) {
-    std::vector<std::string> dlls;
-    std::ifstream inFile(path);
-    if (!inFile.is_open()) return dlls;
-
-    std::string line;
-    while (std::getline(inFile, line, ',')) {
-        // 去除空格
-        line.erase(line.find_last_not_of(" \n\r\t") + 1);
-        if (!line.empty()) dlls.push_back(line);
-    }
-    inFile.close();
-    return dlls;
-}
-
-// 写入默认 DLL 列表
-void WriteDefaultDllList(const std::string& path) {
-    EnsureDirExists(path.substr(0, path.find_last_of('/')));
-    std::ofstream outFile(path);
-    if (outFile.is_open()) {
-        outFile << "Assembly-CSharp,UnityEngine.CoreModule";
-        outFile.close();
-    }
-}
-
-void DumpAssemblyInfoToFile() {
-    std::string pkg = GetPackageName();
-    std::string baseDir = "/storage/emulated/0/Android/data/" + pkg + "/files";
-    std::string dumpDir = baseDir + "/dump";
-    std::string dllListPath = dumpDir + "/dumpDllList.txt";
-
-    EnsureDirExists(dumpDir);
-
-    // 读取 DLL 列表
-    std::vector<std::string> dlls = ReadDllList(dllListPath);
-    if (dlls.empty()) {
-        WriteDefaultDllList(dllListPath);
-        dlls = {"Assembly-CSharp","UnityEngine.CoreModule"};
-    }
+void DumpAssemblyInfoToFile(const std::string& dumpDir) {
+    const auto dlls = config::LoadDllList(dumpDir + "/dumpDllList.txt");
 
     for (const auto& dllName : dlls) {
         std::string path = dumpDir + "/" + dllName + "_Dump.cs";
@@ -648,13 +587,8 @@ uintptr_t RVA_to_FileOffset(uintptr_t rva) {
     return 0;
 }
 
-void DumpBaseAddressToFile() {
+void DumpBaseAddressToFile(const std::string& dumpDir) {
     uintptr_t base = GetIL2CPPBase();
-
-    std::string pkg = GetPackageName();
-    std::string baseDir = "/storage/emulated/0/Android/data/" + pkg + "/files";
-    std::string dumpDir = baseDir + "/dump";
-    EnsureDirExists(dumpDir);
 
     // 单独存放基址的文件
     std::string baseAddressPath = dumpDir + "/base_address.txt";
@@ -666,6 +600,7 @@ void DumpBaseAddressToFile() {
 }
 void start() {
     InitIL2CPPExports();
-    DumpBaseAddressToFile();
-    DumpAssemblyInfoToFile();
+    const auto dumpDir = storage::PrepareOutputDirectory();
+    DumpBaseAddressToFile(dumpDir);
+    DumpAssemblyInfoToFile(dumpDir);
 }
